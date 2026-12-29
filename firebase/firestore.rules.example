@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+
+    // Starter-deny policy. Replace only after designing and testing rules
+    // for every collection. Do not deploy broad public read/write access.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
