@@ -1,8 +1,66 @@
-import { useState } from "react";
-import { Alert, Button, Card, CardContent, Stack, TextField, Typography } from "@mui/material";
+import { useEffect, useState } from "react";
+import { useSelector } from "react-redux";
+import { Alert, Button, Card, CardContent, Chip, Stack, TextField, Typography } from "@mui/material";
+import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, updateDoc } from "firebase/firestore";
+import toast from "react-hot-toast";
+import { db } from "../../firebase/config";
 import SectionTitle from "../../components/common/SectionTitle";
+
+const EMPTY = { title: "", when: "", place: "", notes: "" };
+
 export default function DatePlanner() {
-  const [title,setTitle]=useState(""); const [date,setDate]=useState(""); const [place,setPlace]=useState(""); const [saved,setSaved]=useState(false);
-  const submit=e=>{e.preventDefault();setSaved(true);};
-  return <div className="page-shell"><SectionTitle eyebrow="Make a plan" title="Date planner" subtitle="Sketch out a thoughtful plan. This starter form is local-only; participant permissions and Firestore persistence must be added before real use."/><Card sx={{maxWidth:650}}><CardContent sx={{p:3}}><Stack component="form" spacing={2} onSubmit={submit}><TextField label="Plan title" required value={title} onChange={e=>setTitle(e.target.value)}/><TextField label="Date and time" type="datetime-local" required InputLabelProps={{shrink:true}} value={date} onChange={e=>setDate(e.target.value)}/><TextField label="General venue / area (avoid sharing a home address)" value={place} onChange={e=>setPlace(e.target.value)}/><Button type="submit" variant="contained">Save demo plan</Button>{saved&&<Alert severity="success">Demo plan created: {title}. It has not been saved to Firebase.</Alert>}</Stack></CardContent></Card></div>;
+  const uid = useSelector((s) => s.auth.user?.uid);
+  const [plans, setPlans] = useState([]);
+  const [f, setF] = useState(EMPTY);
+  const [editing, setEditing] = useState(null);
+  const [error, setError] = useState(db ? "" : "Firebase is not configured.");
+
+  useEffect(() => {
+    if (!db) return;
+    return onSnapshot(query(collection(db, "users", uid, "plans"), orderBy("when")),
+      (s) => setPlans(s.docs.map((d) => ({ id: d.id, ...d.data() }))), (e) => setError(e.message));
+  }, [uid]);
+
+  const reset = () => { setF(EMPTY); setEditing(null); };
+  const save = async (e) => {
+    e.preventDefault();
+    if (!db) return;
+    try {
+      if (editing) await updateDoc(doc(db, "users", uid, "plans", editing), f);
+      else await addDoc(collection(db, "users", uid, "plans"), f);
+      toast.success(editing ? "Plan updated" : "Plan saved");
+      reset();
+    } catch (err) { toast.error(err.message); }
+  };
+  const field = (k, label, extra = {}) => <TextField label={label} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} {...extra} />;
+
+  return (
+    <div className="page-shell">
+      <SectionTitle eyebrow="Make a plan" title="Date planner" subtitle="Your plans are private to your account." />
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      <div className="cards">
+        <Card><CardContent>
+          <Stack component="form" spacing={2} onSubmit={save}>
+            {field("title", "Plan title", { required: true })}
+            {field("when", "Date and time", { type: "datetime-local", required: true, slotProps: { inputLabel: { shrink: true } } })}
+            {field("place", "Public place", { required: true })}
+            {field("notes", "Notes", { multiline: true, rows: 2 })}
+            <Button type="submit" variant="contained">{editing ? "Update plan" : "Save plan"}</Button>
+            {editing && <Button onClick={reset}>Cancel edit</Button>}
+          </Stack>
+        </CardContent></Card>
+        {plans.map(({ id, ...p }) => (
+          <Card key={id}><CardContent>
+            <Chip size="small" label={new Date(p.when) > new Date() ? "Upcoming" : "Past"} color={new Date(p.when) > new Date() ? "primary" : "default"} />
+            <Typography variant="h6" sx={{ mt: 1 }}>{p.title}</Typography>
+            <Typography>{new Date(p.when).toLocaleString()}</Typography>
+            <Typography>{p.place}</Typography>
+            <Typography color="text.secondary">{p.notes}</Typography>
+            <Button onClick={() => { setF({ ...EMPTY, ...p }); setEditing(id); }}>Edit</Button>
+            <Button color="error" onClick={() => { if (editing === id) reset(); deleteDoc(doc(db, "users", uid, "plans", id)).catch((e) => toast.error(e.message)); }}>Delete</Button>
+          </CardContent></Card>
+        ))}
+      </div>
+    </div>
+  );
 }

@@ -10,7 +10,7 @@ import Login from "./pages/public/Login";
 import Register from "./pages/public/Register";
 import Discover from "./pages/member/Discover";
 import Dating from "./pages/member/Dating";
-import Friends from "./pages/member/Friends";
+import Friends from "../src/pages/member/Friends";
 import Chat from "./pages/member/Chat";
 import Profile from "./pages/member/Profile";
 import DatePlanner from "./pages/member/DatePlanner";
